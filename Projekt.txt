@@ -1,0 +1,180 @@
+; Definicja nowego typu agentów - turyści
+breed [wedrowcy wedrowiec]
+
+; Zmienne globalne dostępne w całym programie
+globals [
+  aktualna-temperatura
+]
+
+; Zmienne przypisane do każdego pola stoku (patcha)
+patches-own [
+  stabilnosc    ; aktualna stabilność śniegu
+  lawina?       ; informacja czy wystąpiła lawina
+  slady         ; liczba śladów pozostawionych przez turystę
+]
+
+; ==========================
+; Inicjalizacja symulacji
+; ==========================
+to setup
+  clear-all
+
+  ; Ustawienie temperatury początkowej
+  set aktualna-temperatura temperatura
+
+  ; Inicjalizacja wszystkich pól stoku
+  ask patches [
+
+    ; Każde pole otrzymuje stabilność początkową
+    ; z niewielką losową modyfikacją
+    set stabilnosc stabilnosc-poczatkowa + random 10 - random 10
+
+    ; Na początku nie ma lawin
+    set lawina? false
+
+    ; Brak śladów turysty
+    set slady 0
+
+    ; Ustawienie koloru pola
+    update-color
+  ]
+
+  ; Utworzenie jednego turysty
+  create-wedrowcy 1 [
+    set shape "person"
+    set color blue
+    set size 1.5
+
+    ; Losowa pozycja początkowa
+    setxy random-xcor random-ycor
+  ]
+
+  reset-ticks
+end
+
+; ==========================
+; Główna pętla symulacji
+; ==========================
+to go
+
+  ; Stopniowy wzrost temperatury
+  ; Maksymalna temperatura ograniczona do 10°C
+  set aktualna-temperatura
+      min list 10
+      (aktualna-temperatura + tempo-wzrostu-temperatury)
+
+  ; Aktualizacja stanu każdego pola
+  ask patches [
+
+    ; Obliczenia wykonywane tylko dla pól bez lawiny
+    if lawina? = false [
+
+      ; Wzór określający utratę stabilności śniegu
+      let spadek-stabilnosci
+      ((aktualna-temperatura + 10) * 0.03 +
+       grubosc-sniegu * 0.002 +
+       nachylenie-stoku * 0.003)
+
+      ; Zmniejszenie stabilności śniegu
+      set stabilnosc stabilnosc - spadek-stabilnosci
+
+      ; Stabilność nie może spaść poniżej zera
+      if stabilnosc < 0 [
+        set stabilnosc 0
+      ]
+
+      ; Sprawdzenie czy została przekroczona wartość krytyczna
+      if stabilnosc <= prog-lawiny [
+        set lawina? true
+      ]
+
+      ; Aktualizacja koloru pola
+      update-color
+    ]
+  ]
+
+  ; Ruch turysty
+  move-tourist
+
+  ; Następny krok symulacji
+  tick
+end
+
+; ==========================
+; Ruch turysty
+; ==========================
+to move-tourist
+
+  ask wedrowcy [
+
+    ; Losowa zmiana kierunku ruchu
+    rt random 60
+    lt random 60
+
+    ; Przejście o jedno pole
+    fd 1
+
+    ; Oddziaływanie na pole, na którym stoi turysta
+    ask patch-here [
+
+      ; Jeżeli nie wystąpiła jeszcze lawina
+      if lawina? = false [
+
+        ; Dodanie kolejnego śladu
+        set slady slady + 1
+
+        ; Pogorszenie jakości śniegu
+        ; Im więcej śladów, tym większy spadek stabilności
+        set stabilnosc stabilnosc - (wplyw-turysty + slady)
+
+        ; Minimalna wartość stabilności = 0
+        if stabilnosc < 0 [
+          set stabilnosc 0
+        ]
+
+        ; Sprawdzenie wystąpienia lawiny
+        if stabilnosc <= prog-lawiny [
+          set lawina? true
+        ]
+
+        ; Aktualizacja koloru pola
+        update-color
+      ]
+    ]
+  ]
+end
+
+; ==========================
+; Aktualizacja kolorów pól
+; ==========================
+to update-color
+
+  ; Lawina - kolor czerwony
+  if lawina? [
+    set pcolor red
+  ]
+
+  ; Pozostałe poziomy zagrożenia
+  if lawina? = false [
+
+    ; Stabilny śnieg
+    if stabilnosc > 70 [
+      set pcolor white
+    ]
+
+    ; Umiarkowane zagrożenie
+    if stabilnosc <= 70 and stabilnosc > 50 [
+      set pcolor yellow
+    ]
+
+    ; Wysokie zagrożenie
+    if stabilnosc <= 50 and stabilnosc > prog-lawiny [
+      set pcolor orange
+    ]
+
+    ; Bardzo wysokie zagrożenie
+    if stabilnosc <= prog-lawiny [
+      set pcolor red
+    ]
+  ]
+end
